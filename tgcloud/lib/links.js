@@ -58,6 +58,23 @@ export function httpsHost(url) {
   return match ? match[1].toLowerCase() : null;
 }
 
+export function videoFromInstagramEmbed(html) {
+  // Instagram can put the media JSON inside another JSON/JavaScript string.
+  // Decode string escaping only; never execute scripts from the embed page.
+  for (let depth = 0; depth < 3; depth++) {
+    for (const match of html.matchAll(/"video_url"\s*:\s*("(?:\\.|[^"\\])*")/g)) {
+      try {
+        const url = JSON.parse(match[1]);
+        if (httpsHost(url)) return url;
+      } catch { /* Skip incomplete or malformed JSON strings. */ }
+    }
+    const decoded = html.replace(/\\(["\\/])/g, '$1');
+    if (decoded === html) break;
+    html = decoded;
+  }
+  return null;
+}
+
 export function isAllowedMediaUrl(url, config) {
   const host = httpsHost(url);
   if (!host) return false;

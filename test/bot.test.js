@@ -247,7 +247,7 @@ test('resolver retries are bounded, skip rate-limited providers, and log no sign
   const logger = { warn(...args) { entries.push(args); } };
   for (const status of [503, 429, 404]) {
     let requests = 0;
-    const config = { ...defaults, embedOrigins: [defaults.embedOrigins[0]] };
+    const config = { ...defaults, embedOrigins: [defaults.embedOrigins[0]], instagramEmbedFallback: false };
     await assert.rejects(resolveVideo(post, { config, logger, fetch: async () => {
       requests++;
       return new Response('Unavailable', { status });

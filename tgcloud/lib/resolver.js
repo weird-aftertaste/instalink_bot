@@ -1,4 +1,4 @@
-import { httpsHost, isAllowedMediaUrl, videoFromHtml } from './links.js';
+import { httpsHost, isAllowedMediaUrl, videoFromHtml, videoFromInstagramEmbed } from './links.js';
 
 export class MediaError extends Error {
   constructor(message, code = 'RESOLVE_FAILED', details = {}) {
@@ -103,10 +103,16 @@ export async function* resolveVideos(post, { fetch, config, logger = console }) 
     }
   }
   const embedOrigins = post.platform === 'x' ? [config.xEmbedOrigin].filter(Boolean) : config.embedOrigins;
-  for (const origin of embedOrigins) {
+  const sources = embedOrigins.map(origin => ({ origin, url: `${origin.replace(/\/$/, '')}${post.path}` }));
+  if (post.platform === 'instagram' && config.instagramEmbedFallback !== false) {
+    sources.splice(Math.min(1, sources.length), 0,
+      { origin: 'https://www.instagram.com', url: `${post.url}embed/`, instagram: true });
+  }
+  for (const source of sources) {
+    const { origin } = source;
     try {
       if (!httpsHost(origin)) continue;
-      const response = await fetchWithRetry(`${origin.replace(/\/$/, '')}${post.path}`, {
+      const response = await fetchWithRetry(source.url, {
         headers: { 'User-Agent': 'TelegramBot (like TwitterBot)', Accept: 'text/html' },
       }, dependencies);
       if (!response.ok) throw new MediaError('Embed service is unavailable.', 'PROVIDER_HTTP', { status: response.status });
@@ -121,7 +127,7 @@ export async function* resolveVideos(post, { fetch, config, logger = console }) 
         if (length > config.maxMetadataChars) throw new MediaError('Metadata is too large.', 'METADATA_TOO_LARGE');
         const html = await response.text();
         if (html.length > config.maxMetadataChars) throw new MediaError('Metadata is too large.', 'METADATA_TOO_LARGE');
-        url = videoFromHtml(html);
+        url = videoFromHtml(html) || (source.instagram ? videoFromInstagramEmbed(html) : null);
         if (!url) throw new MediaError('Embed service did not return video metadata.', 'NO_VIDEO');
       }
       checked(url);
